@@ -1,0 +1,28 @@
+const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+recognition.lang = "en-US";
+
+function startListening() {
+  recognition.start();
+}
+
+recognition.onresult = function(event) {
+  const text = event.results[0][0].transcript;
+  document.getElementById("user").innerText = "You: " + text;
+
+  fetch("http://127.0.0.1:5000/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: text })
+  })
+  .then(res => res.json())
+  .then(data => {
+    document.getElementById("ai").innerText = "AI: " + data.reply;
+    speak(data.reply);
+  });
+};
+
+function speak(text) {
+  const msg = new SpeechSynthesisUtterance(text);
+  msg.rate = 1;
+  speechSynthesis.speak(msg);
+}

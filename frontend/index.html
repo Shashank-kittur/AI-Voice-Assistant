@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Sundari - AI Voice Assistant</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+        }
+
+        /* ================= MIC BUTTON ================= */
+        #micBtn {
+            width: 110px;
+            height: 110px;
+            border-radius: 50%;
+            border: 3px solid #444;
+            background: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: auto;
+            transition: 0.3s;
+        }
+
+        #micBtn svg {
+            width: 60px;
+            height: 60px;
+            fill: #333;
+        }
+
+        #micBtn.listening {
+            background: #00ff00;
+            box-shadow: 0 0 20px #00ff00, 0 0 45px #00ff00;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+
+        /* ================= SOUND WAVES ================= */
+        #soundWave {
+            display: none;
+            margin-top: 20px;
+            height: 40px;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .bar {
+            width: 7px;
+            background: #00cc00;
+            animation: wave 1s infinite ease-in-out;
+        }
+
+        .bar:nth-child(1) { animation-delay: 0s; }
+        .bar:nth-child(2) { animation-delay: 0.1s; }
+        .bar:nth-child(3) { animation-delay: 0.2s; }
+        .bar:nth-child(4) { animation-delay: 0.3s; }
+        .bar:nth-child(5) { animation-delay: 0.4s; }
+
+        @keyframes wave {
+            0% { height: 25%; }
+            50% { height: 100%; }
+            100% { height: 25%; }
+        }
+
+        #status {
+            font-weight: bold;
+            margin-top: 12px;
+        }
+
+        #userHistory {
+            border: 1px solid #ccc;
+            padding: 10px;
+            margin-top: 20px;
+            max-height: 200px;
+            overflow-y: auto;
+            background: #f8f8f8;
+            text-align: left;
+        }
+    </style>
+</head>
+
+<body>
+
+<h2>🎙️ Sundari – AI Voice Assistant</h2>
+
+<button id="micBtn" onclick="startListening()">
+    <svg viewBox="0 0 24 24">
+        <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 14 0h-2zM11 18h2v3h-2z"/>
+    </svg>
+</button>
+
+<div id="soundWave">
+    <div class="bar"></div>
+    <div class="bar"></div>
+    <div class="bar"></div>
+    <div class="bar"></div>
+    <div class="bar"></div>
+</div>
+
+<p id="status"></p>
+<p id="user"></p>
+<div id="userHistory"></div>
+<p id="ai"></p>
+
+<script>
+/* ================= CONFIG ================= */
+const ASSISTANT_NAME = "Sundari";
+const WAKE_WORD = "hey sundari";
+const STOP_WORD = "stop sundari";
+
+/* ================= STATE ================= */
+let listeningActive = false;
+let micInitialized = false;
+let speechBuffer = "";
+let femaleVoice = null;
+let isSpeaking = false;
+
+/* ================= ELEMENTS ================= */
+const micBtn = document.getElementById("micBtn");
+const soundWave = document.getElementById("soundWave");
+const statusEl = document.getElementById("status");
+const userEl = document.getElementById("user");
+const historyEl = document.getElementById("userHistory");
+const aiEl = document.getElementById("ai");
+
+/* ================= CLEAN SPEECH TEXT ================= */
+function cleanSpeechText(text) {
+    return text.replace(/["'`*]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/* ================= LOAD FEMALE VOICE ================= */
+function loadVoices() {
+    const voices = speechSynthesis.getVoices();
+    femaleVoice =
+        voices.find(v => v.lang === "en-IN") ||
+        voices.find(v => v.name.toLowerCase().includes("female")) ||
+        voices[0];
+}
+speechSynthesis.onvoiceschanged = loadVoices;
+
+/* ================= MIC UI ================= */
+function micOn() {
+    micBtn.classList.add("listening");
+    soundWave.style.display = "flex";
+}
+
+/* ================= TEXT CHUNKING FOR LONG READ ================= */
+function splitTextIntoChunks(text) {
+    const sentences = text.match(/[^\.!\?]+[\.!\?]+|[^\.!\?]+$/g);
+    return sentences || [text];
+}
+
+/* ================= SPEAK (LONG TEXT SAFE + INTERRUPTIBLE) ================= */
+function speak(text) {
+
+    interruptSpeech();
+    isSpeaking = true;
+
+    const chunks = splitTextIntoChunks(cleanSpeechText(text));
+    let index = 0;
+
+    function speakNext() {
+        if (index >= chunks.length) {
+            isSpeaking = false;
+            return;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(chunks[index]);
+        utterance.voice = femaleVoice;
+        utterance.lang = "en-IN";
+        utterance.rate = 0.95;
+        utterance.pitch = 1.2;
+
+        utterance.onend = () => {
+            index++;
+            speakNext();
+        };
+
+        speechSynthesis.speak(utterance);
+    }
+
+    speakNext();
+}
+
+/* ================= INTERRUPT SPEECH ================= */
+function interruptSpeech() {
+    if (speechSynthesis.speaking) {
+        speechSynthesis.cancel();
+    }
+    isSpeaking = false;
+}
+
+/* ================= HISTORY ================= */
+function addHistory(text) {
+    const div = document.createElement("div");
+    div.innerText = "You: " + cleanSpeechText(text);
+    historyEl.appendChild(div);
+    historyEl.scrollTop = historyEl.scrollHeight;
+}
+
+/* ================= RECOGNITION ================= */
+const recognition = new webkitSpeechRecognition();
+recognition.lang = "en-IN";
+recognition.continuous = true;
+recognition.interimResults = true;
+
+function startListening() {
+    if (!micInitialized) {
+        recognition.start();
+        micInitialized = true;
+        statusEl.innerText = "Say 'Hey Sundari'";
+    }
+}
+
+/* ================= REAL-TIME LOGIC ================= */
+recognition.onresult = async (event) => {
+
+    let interim = "";
+    let final = "";
+
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+        const text = event.results[i][0].transcript.toLowerCase();
+        event.results[i].isFinal ? final += text + " " : interim += text;
+    }
+
+    /* INTERRUPT WHILE SPEAKING */
+    if (isSpeaking && (
+        final.includes(WAKE_WORD) ||
+        interim.includes(WAKE_WORD) ||
+        final.includes(STOP_WORD) ||
+        interim.includes(STOP_WORD)
+    )) {
+        interruptSpeech();
+        listeningActive = true;
+        speechBuffer = "";
+        return;
+    }
+
+    /* WAKE WORD */
+    if (!listeningActive &&
+        (final.includes(WAKE_WORD) || interim.includes(WAKE_WORD))) {
+
+        interruptSpeech();
+        listeningActive = true;
+        speechBuffer = "";
+        micOn();
+        statusEl.innerText = "Listening...";
+        speak(`Hello, I am ${ASSISTANT_NAME}`);
+        return;
+    }
+
+    /* STOP WORD */
+    if (listeningActive &&
+        (final.includes(STOP_WORD) || interim.includes(STOP_WORD))) {
+
+        interruptSpeech();
+        listeningActive = false;
+        statusEl.innerText = "Thinking...";
+
+        if (!speechBuffer.trim()) {
+            listeningActive = true;
+            statusEl.innerText = "Listening...";
+            return;
+        }
+
+        addHistory(speechBuffer);
+
+        const res = await fetch("http://127.0.0.1:5000/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: speechBuffer })
+        });
+
+        const data = await res.json();
+
+        aiEl.innerText = `${ASSISTANT_NAME}: ${cleanSpeechText(data.reply)}`;
+        speak(data.reply);
+
+        speechBuffer = "";
+        userEl.innerText = "";
+
+        listeningActive = true;
+        statusEl.innerText = "Listening...";
+        return;
+    }
+
+    if (!listeningActive) return;
+
+    if (final) speechBuffer += final;
+    userEl.innerText = "You: " + cleanSpeechText(speechBuffer + interim);
+};
+
+/* ================= AUTO RESTART ================= */
+recognition.onend = () => {
+    if (micInitialized) recognition.start();
+};
+</script>
+
+</body>
+</html>
